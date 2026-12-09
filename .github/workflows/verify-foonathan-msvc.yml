@@ -1,0 +1,65 @@
+name: Verify foonathan_memory with MSVC
+
+on:
+  push:
+    branches: [codex/verify-foonathan-msvc-12291]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows MSVC / Bazel ${{ matrix.bazel }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        bazel: ["7.6.1", "8.8.2", "9.3.3"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 9fb6ea169aeb2b72627e27c68abc43420cefd29e
+          persist-credentials: false
+          sparse-checkout: modules/foonathan_memory
+
+      - name: Verify compiler and build library and upstream examples
+        shell: pwsh
+        env:
+          BAZEL_SH: C:\msys64\usr\bin\bash.exe
+          USE_BAZEL_VERSION: ${{ matrix.bazel }}
+        run: |
+          $root = Join-Path ([IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)) 'fm'
+          $consumer = Join-Path $root 'c'
+          New-Item -ItemType Directory -Path $consumer -Force | Out-Null
+          Set-Content (Join-Path $consumer 'MODULE.bazel') 'bazel_dep(name = "foonathan_memory", version = "0.7.3.bcr.3")'
+          Set-Content (Join-Path $consumer 'BUILD.bazel') ''
+          $registry = ([uri]$env:GITHUB_WORKSPACE).AbsoluteUri
+          $options = @("--registry=$registry", '--registry=https://bcr.bazel.build', '--lockfile_mode=off')
+          $base = Join-Path $root 'bc'
+          function Run-Bazel {
+            & bazelisk "--output_user_root=$root\u" "--output_base=$base" @args
+            if ($LASTEXITCODE -ne 0) { throw "Bazel exited with code $LASTEXITCODE" }
+          }
+
+          Set-Location $consumer
+          $actions = Run-Bazel aquery @options --output=jsonproto --include_commandline 'mnemonic(CppCompile, @foonathan_memory//:foonathan_memory)' | Out-String | ConvertFrom-Json
+          $compilers = @($actions.actions | ForEach-Object { $_.arguments[0] } | Sort-Object -Unique)
+          if ($compilers.Count -ne 1 -or [IO.Path]::GetFileName($compilers[0]) -ine 'cl.exe') {
+            throw "Expected MSVC cl.exe for the library, found: $compilers"
+          }
+          Write-Host "Bazel $env:USE_BAZEL_VERSION C++ compiler: $compilers"
+          Run-Bazel build @options '@foonathan_memory//:foonathan_memory'
+
+          # BCR prepares its nested example module using the highest Bazel in the matrix.
+          $matrixVersion = $env:USE_BAZEL_VERSION
+          $env:USE_BAZEL_VERSION = '9.3.3'
+          $base = Join-Path $root 'bv'
+          $vendor = Join-Path $root 'v'
+          Run-Bazel vendor @options "--vendor_dir=$vendor" '--repo=@foonathan_memory'
+          $source = Join-Path $root 'src'
+          Move-Item (Join-Path $vendor 'foonathan_memory+') $source
+
+          $env:USE_BAZEL_VERSION = $matrixVersion
+          $base = Join-Path $root 'be'
+          Set-Location (Join-Path $source 'example')
+          Run-Bazel build @options '//:allocator_storage' '//:joint_allocation' '//:taking_allocators' '//:tracking' '//:using_allocators'
