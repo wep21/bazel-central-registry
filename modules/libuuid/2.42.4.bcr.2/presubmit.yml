@@ -1,0 +1,38 @@
+matrix:
+  platform:
+    - debian13
+    - ubuntu2404
+    - ubuntu2404_arm64
+    - macos_arm64
+  bazel:
+    - 7.x
+    - 8.x
+    - 9.x
+tasks:
+  verify_targets:
+    name: Verify build targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@libuuid//:libuuid"
+      - "@libuuid//:uuid_bundled"
+      - "@libuuid//:package_metadata"
+bcr_test_module:
+  module_path: tests
+  matrix:
+    platform:
+      - debian13
+      - ubuntu2404
+      - ubuntu2404_arm64
+      - macos_arm64
+    bazel:
+      - 7.x
+      - 8.x
+      - 9.x
+  tasks:
+    run_test_module:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - //:uuid_test

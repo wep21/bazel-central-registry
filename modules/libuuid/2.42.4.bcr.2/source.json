@@ -1,0 +1,11 @@
+{
+    "url": "https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.gz",
+    "integrity": "sha256-rzJB53dpZNy2u5qBHKew2TAAtWPiriqN+PgKfNbgTVY=",
+    "strip_prefix": "util-linux-2.42.4",
+    "overlay": {
+        "BUILD.bazel": "sha256-g/xzAgX627hdoU+SiJRW0g/5SsFDRqGYukEhgSGesU0=",
+        "tests/BUILD.bazel": "sha256-Hnrd817y2LWpKq5y2FSeEx5AfDpXxT1Mrp3Njryi4II=",
+        "tests/MODULE.bazel": "sha256-HbBO6O/ovGRnYr3ZZZxIzNMtLVSCI7fMnMEK+fw2cSw=",
+        "tests/uuid_test.c": "sha256-LR7S7Z+rIXte4rgt9vt8lTqoTWwUuOizKj3wWwjIZEI="
+    }
+}
