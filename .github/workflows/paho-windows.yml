@@ -18,24 +18,24 @@ on:
     branches: ['ci/paho-c-windows-t0wtprnl']
 permissions:
   contents: read
-env:
-  USE_BAZEL_VERSION: "9.4.0"
 jobs:
   windows:
     if: github.repository == 'wep21/bazel-central-registry'
-    name: ${{ matrix.compiler }} / ${{ matrix.version }} / ${{ matrix.backend }}
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    name: Bazel ${{ matrix.bazel }} / ${{ matrix.compiler }} / ${{ matrix.version }} / ${{ matrix.backend }}
     runs-on: windows-2025
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
-          - {compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
-          - {compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
-          - {compiler: mingw, version: '1.3.14.bcr.2', backend: boringssl}
-          - {compiler: mingw, version: '1.3.16.bcr.1', backend: boringssl}
-          - {compiler: mingw, version: '1.3.16.bcr.1', backend: openssl}
+          - {bazel: '7.7.3', compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
+          - {bazel: '7.7.3', compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
+          - {bazel: '7.7.3', compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
+          - {bazel: '8.9.0', compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
+          - {bazel: '8.9.0', compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
+          - {bazel: '8.9.0', compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -61,6 +61,7 @@ jobs:
           $root = $env:GITHUB_WORKSPACE.Replace('\','/')
           New-Item -ItemType Directory -Path check | Out-Null
           Set-Location check
+          New-Item -ItemType File -Path WORKSPACE | Out-Null
           Set-Content MODULE.bazel 'bazel_dep(name = "paho.mqtt.c", version = "${{ matrix.version }}")' -Encoding utf8NoBOM
           $flags = @("--registry=file:///$root", "--jobs=4", "--show_result=12", "--keep_going")
           if ('${{ matrix.compiler }}' -eq 'mingw') {
