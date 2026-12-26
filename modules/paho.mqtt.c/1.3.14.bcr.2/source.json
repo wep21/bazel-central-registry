@@ -7,7 +7,8 @@
     },
     "patch_strip": 1,
     "overlay": {
-        "BUILD.bazel": "sha256-mwQxNKr5N10XSFr2Oxr0p0mw4wBskWsnA5cQjEgWqOM=",
-        "MODULE.bazel": "sha256-OWcFhmaO1BiCQxJukQS7WhHrTHpxRkbTkW8FZdcQGi4="
+        "BUILD.bazel": "sha256-2v72gJnNbvWqGrbhVK5rIMonbunJ7l6eI7VTXZT05/0=",
+        "MODULE.bazel": "sha256-2lN8+vyY++UqT1CfSwIcuN3U0QCYfRcNtbRw50V6rFs=",
+        "client.bzl": "sha256-uuuq8IrOf748F0L5dPVG1gCl0Fds6cZ/B90z8IFhsT4="
     }
 }

@@ -30,12 +30,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {bazel: '7.7.3', compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
-          - {bazel: '7.7.3', compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
-          - {bazel: '7.7.3', compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
-          - {bazel: '8.9.0', compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
-          - {bazel: '8.9.0', compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
-          - {bazel: '8.9.0', compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
+          - {bazel: '9.4.0', compiler: msvc, version: '1.3.14.bcr.2', backend: boringssl}
+          - {bazel: '9.4.0', compiler: msvc, version: '1.3.16.bcr.1', backend: boringssl}
+          - {bazel: '9.4.0', compiler: msvc, version: '1.3.16.bcr.1', backend: openssl}
+          - {bazel: '9.4.0', compiler: mingw, version: '1.3.14.bcr.2', backend: boringssl}
+          - {bazel: '9.4.0', compiler: mingw, version: '1.3.16.bcr.1', backend: boringssl}
+          - {bazel: '9.4.0', compiler: mingw, version: '1.3.16.bcr.1', backend: openssl}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -84,7 +84,53 @@ jobs:
           }
           Get-Content MODULE.bazel
           bazel --version
-          bazel build @flags -- '@paho.mqtt.c//...' '@paho.mqtt.c//:MQTTClient_publish' '@paho.mqtt.c//:MQTTAsync_publish'
+          bazel build @flags -- '@paho.mqtt.c//...' '@paho.mqtt.c//:MQTTClient_publish' '@paho.mqtt.c//:MQTTAsync_publish' '@paho.mqtt.c//:MQTTClient_publish_shared' '@paho.mqtt.c//:MQTTAsync_publish_shared'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bazel test @flags --test_output=all -- '@paho.mqtt.c//:test_package' '@paho.mqtt.c//:Base64Test' '@paho.mqtt.c//:Base64TestOpenSSL' '@paho.mqtt.c//:Sha1Test' '@paho.mqtt.c//:Sha1TestOpenSSL'
+          bazel test @flags --test_output=all -- '@paho.mqtt.c//:test_package' '@paho.mqtt.c//:test_package_shared' '@paho.mqtt.c//:Base64Test' '@paho.mqtt.c//:Base64TestOpenSSL' '@paho.mqtt.c//:Sha1Test' '@paho.mqtt.c//:Sha1TestOpenSSL'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bin = (bazel info @flags bazel-bin | Select-Object -Last 1)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          import ctypes as ct
+          from pathlib import Path
+          import shutil, subprocess, sys
+
+          bin_root = Path(sys.argv[1])
+          dirs = [p for p in (bin_root / "external").glob("paho.mqtt.c*") if (p / "MQTTClient_publish.exe").is_file()]
+          assert len(dirs)==1, (bin_root, dirs)
+          out = dirs[0].resolve()
+          reader = shutil.which("llvm-readobj.exe") or r"C:\Program Files\LLVM\bin\llvm-readobj.exe"
+
+          def inspect_pe(flag, name):
+              return subprocess.check_output([reader, flag, str(out / name)], text=True).lower()
+
+          for api, base in [("MQTTClient", "paho-mqtt3cs"), ("MQTTAsync", "paho-mqtt3as")]:
+              dll = base + ".dll"
+              ordinary = inspect_pe("--coff-imports", api + "_publish.exe")
+              shared = inspect_pe("--coff-imports", api + "_publish_shared.exe")
+              assert "paho-mqtt3" not in ordinary, ordinary[:500]
+              assert dll in shared and (api+"_create").lower() in shared, shared[:500]
+              exported = inspect_pe("--coff-exports", dll)
+              assert (api+"_create").lower() in exported and (api+"_destroy").lower() in exported
+              assert "name: ssl_new" not in exported and "name: dllmain" not in exported
+              print(f"{api}: static EXE has no Paho DLL dependency. Shared EXE imports {dll}.")
+              lib = ct.CDLL(str(out / dll))
+              create = getattr(lib, api + "_create")
+              create.argtypes = [ct.POINTER(ct.c_void_p), ct.c_char_p, ct.c_char_p, ct.c_int, ct.c_void_p]
+              create.restype = ct.c_int
+              destroy = getattr(lib, api + "_destroy")
+              destroy.argtypes = [ct.POINTER(ct.c_void_p)]
+              destroy.restype = None
+              for repeat in range(2):
+                  handle = ct.c_void_p()
+                  rc = create(ct.byref(handle), b"tcp://localhost:1883", b"paho-bcr", 1, None)
+                  assert rc == 0 and handle.value, (api, rc, handle)
+                  destroy(ct.byref(handle))
+                  assert handle.value is None
+              print(f"{dll}: two client create/destroy cycles passed without connecting.")
+              if sys.argv[2]=="1.3.14.bcr.2":
+                  report = subprocess.check_output([str(out / "MQTTVersion.exe"), dll], cwd=out, text=True)
+                  assert "Product name:" in report and "Version:" in report, report[:320]
+                  print("MQTTVersion loaded",dll)
+          '@ | python - "$bin" '${{ matrix.version }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
